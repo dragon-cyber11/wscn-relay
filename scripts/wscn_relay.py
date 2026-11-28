@@ -32,7 +32,6 @@ SEND_GAP = 3.5
 MAX_PER_CYCLE = 18
 TITLE_MAX = 1200
 BACKFILL_MAX = 200
-STALL_ALERT_SEC = 300
 SEND_BACKOFF = 30           # 전송 실패 후 다음 시도까지 (핫루프 방지)
 MAX_TIMEOUT_RETRY = 3       # 거절 직후 타임아웃 재시도 상한 (중복 폭탄 방지)
 REJECT_WINDOW = 60          # "방금 거절당했다"로 볼 시간 창
@@ -574,6 +573,43 @@ def to_kst(dt_val):
         return None
 
 
+# ── 피드 장애 경고 ──
+# 수집이 계속 실패하면 채널에 한 번 알리고, 복구되면 한 번 더 알린다. 10분마다
+# 프로세스가 바뀌므로 상태는 .state 파일에 둔다(전에는 프로세스 변수라 매번
+# 초기화됐고, 실패 시 continue 로 확인 코드를 건너뛰어 11/24~26 이틀 장애에도
+# 한 번도 울리지 않았다).
+F_FEED_DOWN = STATE_DIR + "/wscn_feed_down.txt"   # "<실패 시작 epoch> <알림 여부 0/1>"
+FEED_ALERT_SEC = 30 * 60
+
+
+def feed_fail(reason):
+    now = time.time()
+    try:
+        since, sent_flag = read_text(F_FEED_DOWN).split()
+        since, sent_flag = float(since), sent_flag == "1"
+    except Exception:
+        since, sent_flag = now, False
+        write_text(F_FEED_DOWN, "%d 0" % now)
+    if not sent_flag and now - since >= FEED_ALERT_SEC:
+        write_text(F_FEED_DOWN, "%d 1" % since)   # 먼저 기록(중복 방지)
+        tg_send("⚠️ 华尔街见闻 속보 수집 장애 (%s) — %d분째 실패 중"
+                % (reason, int((now - since) / 60)))
+
+
+def feed_ok():
+    raw = read_text(F_FEED_DOWN)
+    if not raw:
+        return
+    write_text(F_FEED_DOWN, "")
+    try:
+        since, sent_flag = raw.split()
+    except ValueError:
+        return
+    if sent_flag == "1":
+        tg_send("✅ 华尔街见闻 속보 수집 복구 (%d분 만에)"
+                % int((time.time() - float(since)) / 60))
+
+
 MAX_AGE_MIN = 30   # 이보다 오래된 속보는 보내지 않는다(장애 뒤 재개 시 몰아치기 방지)
 
 
@@ -810,7 +846,6 @@ def main():
         return 1
 
     t0 = tc = tn = time.time()
-    alerted = False
     total = 0
     feed_reason = "ok"      # 피드(fetch) 상태
     send_reason = "-"       # 마지막 전송 결과 (절대 feed_reason과 섞지 않는다)
@@ -831,11 +866,13 @@ def main():
         try:
             fresh = fetch_since(last_id)
             feed_reason = "ok"
+            feed_ok()
             blocked = 0
             limited = 0
         except Blocked as e:
             blocked += 1
             feed_reason = "blocked_403"
+            feed_fail(feed_reason)
             log("blocked %d/10: %s" % (blocked, e))
             if blocked >= 10:
                 # 경고를 먼저 기록해야 쿨다운 상태가 커밋에 함께 올라간다
@@ -852,6 +889,7 @@ def main():
             # 레이트리밋은 러너를 버릴 이유가 없다. 점점 길게 쉬었다 다시 시도.
             limited += 1
             feed_reason = "rate_limited_429"
+            feed_fail(feed_reason)
             w = min(30 * limited, 300)
             log("rate limited %d회: %s -> %d초 대기" % (limited, e, w))
             time.sleep(w)
@@ -859,14 +897,12 @@ def main():
         except Exception as e:
             feed_reason = "fetch_error:%s" % type(e).__name__
             log("fetch error: %s" % e)
+            feed_fail(feed_reason)
             time.sleep(min(POLL_INTERVAL * 5, 10))
             continue
 
         if fresh:
             tn = time.time()
-            if alerted:
-                tg_send("✅ 华尔街见闻 속보 피드 복구됨")
-                alerted = False
             n = 0
             for it in fresh:
                 if n >= MAX_PER_CYCLE:
@@ -957,14 +993,6 @@ def main():
                     lag = -1
                 time.sleep(SEND_GAP)
 
-        # 피드가 이상할 때만 알린다. 전송 실패는 여기서 판단하지 않는다.
-        if (not alerted) and (time.time() - tn > STALL_ALERT_SEC) and (
-                feed_reason.startswith("fetch_error")
-                or feed_reason.startswith("blocked")
-                or feed_reason.startswith("rate_limited")):
-            tg_send("⚠️ 华尔街见闻 속보 피드 이상 (%s) — %d분째 신규 없음"
-                    % (feed_reason, int((time.time() - tn) / 60)))
-            alerted = True
 
         # 종료 직전이면 건너뛴다. 안 그러면 루프 커밋과 최종 커밋이 1초 간격으로
         # 겹쳐 매 사이클 커밋/푸시가 두 번씩 발생한다.
