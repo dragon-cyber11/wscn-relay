@@ -1,1 +1,1 @@
-at=2026-12-24 16:32:33 KST last_id=3220235 send=2건 reason=ok send_reason=ok lag=86 rejects=0 dropped=0 unconfirmed=0 tr_fail=0 filtered=0 exit=normal
+at=2026-12-24 16:42:38 KST last_id=3220241 send=1건 reason=ok send_reason=ok lag=6 rejects=0 dropped=0 unconfirmed=0 tr_fail=0 filtered=0 exit=normal
