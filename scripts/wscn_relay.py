@@ -413,6 +413,17 @@ def gemini_translate(text, src="Chinese", timeout=8):
         return None
 
 
+# 중국 매체가 쓰는 '我国'(우리나라)은 중국이다. 그대로 옮기면 한국 얘기로 읽힌다.
+# 다른 나라 사람의 말("伊朗总统：我国…")은 그 나라 얘기라 건드리지 않는다.
+FOREIGN_SPEAKER = re.compile(
+    r"^[^：:]*(美|俄|日本|韩|朝鲜|英国|法国|德国|欧|伊朗|以色列|以总理|乌|印|加拿大|澳|"
+    r"巴西|土耳其|沙特|越南|特朗普|普京|泽连斯基|内塔尼亚胡)[^：:]*[：:]")
+
+
+def our_country(t):
+    return t if FOREIGN_SPEAKER.match(t) else t.replace("我国", "中国")
+
+
 def translate(t):
     """
     번역. Gemini(키 있을 때) -> 구글 엔드포인트 여러 개 -> 원문 순(봇은 안 멈춤).
@@ -427,11 +438,12 @@ def translate(t):
     k = t[:500]
     if k in _tr:
         return _tr[k]
-    out = gemini_translate(t[:4500], "Chinese")
+    src = our_country(t)[:4500]
+    out = gemini_translate(src, "Chinese")
     if out:
         _tr[k] = out
         return out
-    q = urllib.parse.quote(t[:4500])
+    q = urllib.parse.quote(src)
     last = "unknown"
     for att in range(1, TRANSLATE_TRIES + 1):
         for name, tmpl, parse in TRANSLATE_EP:
