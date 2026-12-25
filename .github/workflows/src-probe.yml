@@ -17,6 +17,16 @@ jobs:
       group: ${{ inputs.mode == 'job' && 'group-test' || format('j{0}', github.run_id) }}
     steps:
       - run: date -u; sleep ${{ inputs.mode == 'job' && 80 || 1 }}; date -u
+  stallfj:
+    if: inputs.mode == 'stallfj'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      matrix:
+        n: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v5
+      - run: git clone -q --depth 1 https://github.com/dragon-cyber11/market-alert-relay fj && python3 -u tests/stall_fj.py
   stall:
     if: inputs.mode == 'stall'
     runs-on: ubuntu-latest
