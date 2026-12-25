@@ -28,6 +28,8 @@ HEADERS = {"Accept": "application/json, text/plain, */*",
            "Accept-Encoding": "identity"}       # 압축해서 받으면 ETag 를 안 준다
 
 POLL_SECONDS = 1.0
+STALL_SECONDS = 1.2         # 이만큼 답이 없으면 한 번 더 묻는다. 요청의 2%가 1.5~9초씩 멎는데, 그때
+                            # 새로 물으면 0.5초 만에 온다(2026-12 러너 실측)
 MAX_AGE_SECONDS = 1800      # 이보다 묵은 속보는 안 보낸다(오래 멎었다 돌아왔을 때 쏟아지지 않게)
 RETRY_SECONDS = 30          # 텔레그램이 안 받아 줄 때 다시 보내 보는 간격
 REFUSED_SECONDS = 10        # 403·429 를 받으면 쉬는 시간
@@ -155,7 +157,8 @@ def poll():
     목록은 번호순이 아니라 시각순이고, '중요' 표시가 늦게 붙은 글은 더 큰 번호가 나간 뒤에야
     나타난다. 그래서 번호 크기로 새 글을 가리지 않고 처리한 글의 기록과 대조한다."""
     global _handled, _etag, _latest
-    r = botlib.http_request(URL, timeout=5, headers=dict(HEADERS, **{"If-None-Match": _etag} if _etag else {}))
+    r = botlib.http_request(URL, timeout=5, stall=STALL_SECONDS,
+                            headers=dict(HEADERS, **{"If-None-Match": _etag} if _etag else {}))
     if r.status == 304:
         return
     items = [it for it in r.json()["data"]["items"] if it.get("type") == "live"][::-1]    # 옛것부터

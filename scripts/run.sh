@@ -33,6 +33,7 @@ last="$RUNNER_TEMP/relay.last"               # 마지막으로 본 상태 커밋
 mark="$RUNNER_TEMP/relay.saved"              # 마지막으로 저장한 시점
 lost="$RUNNER_TEMP/relay.lost"               # 옆 잡이 이어받았으면 생긴다
 pid="$RUNNER_TEMP/relay.pid"                 # 돌고 있는 명령
+queued="$RUNNER_TEMP/relay.queued"           # 다음 실행을 걸었으면 생긴다
 
 say() { echo "[$(date -u +%H:%M:%S)] $*"; }
 
@@ -126,14 +127,17 @@ keep_saving() {
 # ---------------------------------------------------------------- 깃허브
 
 next_run() {
-  local try workflow
+  local try workflow api
   workflow=$(basename "${GITHUB_WORKFLOW_REF%@*}")
+  api="repos/$GITHUB_REPOSITORY/actions/workflows/$workflow"
   for try in 1 2 3 4 5; do
-    gh workflow run "$workflow" --ref main && { say "다음 실행을 걸어 둠"; return 0; }
+    # 저장소에 60일 동안 커밋이 없으면 깃허브가 예약이 걸린 워크플로를 알아서 꺼 버린다. 그때만
+    # 다시 켠다. 사람이 끈 것(disabled_manually)은 그대로 둔다
+    [ "$(gh api "$api" -q .state)" = disabled_inactivity ] && gh api -X PUT "$api/enable"
+    gh workflow run "$workflow" --ref main && { touch "$queued"; say "다음 실행을 걸어 둠"; return; }
     sleep $((try * 3))
   done
   say "다음 실행을 걸지 못함"
-  return 1
 }
 
 end_run() {   # 옆 잡의 러너가 죽어 있으면 이 실행이 안 끝나고, 그러면 다음 실행도 시작되지 않는다
@@ -153,8 +157,8 @@ work() {   # 시간이 다 되면 0, 옆 잡에 넘어갔으면 1, 이 러너를
   while :; do
     left=$((end - $(date +%s)))
     [ "$left" -le 0 ] && break
-    # 끝나기 20분 전부터 다음 실행을 걸어 둔다
-    [ "$left" -le $((CHUNK * 2)) ] && [ "$queued" = 0 ] && next_run && queued=1
+    # 끝나기 20분 전부터 다음 실행을 걸어 둔다. 그동안에도 하던 일은 계속한다
+    [ "$left" -le $((CHUNK * 2)) ] && [ ! -e "$queued" ] && next_run &
     timeout 60 git fetch -q origin +main:refs/remotes/origin/main && git reset -q --hard origin/main
     "$@" $((left < CHUNK ? left : CHUNK)) &
     echo $! > "$pid"
@@ -170,7 +174,8 @@ work() {   # 시간이 다 되면 0, 옆 잡에 넘어갔으면 1, 이 러너를
 }
 
 relay() {
-  local now end queued=0
+  local now end
+  rm -f "$queued"
   now=$(date +%s)
   end=$(((now + MAX_SECONDS) / SLOT * SLOT - SLOT / 3))
   say "$ME: $(date -u -d "@$end" +%H:%M) 까지"
@@ -181,7 +186,7 @@ relay() {
       case $? in
         0)
           save off || { sleep 3; save off; }
-          [ "$queued" = 1 ] || next_run
+          [ -e "$queued" ] || next_run
           end_run
           return 0 ;;
         "$NEW_RUNNER")

@@ -108,12 +108,19 @@ def preconnect(url, timeout=10):
         pass                   # 실제로 보낼 때 다시 시도한다
 
 
-def http_request(url, data=None, headers=None, timeout=10, method=None, redirects=4):
+def http_request(url, data=None, headers=None, timeout=10, method=None, redirects=4, stall=None):
     """요청 하나. 4xx/5xx 는 urllib 과 똑같이 HTTPError 로 올린다.
 
     NotSent 는 확실히 안 나간 것, 그 밖의 예외는 나갔는데 응답을 못 받은 것이다.
     조회(GET)만 끊긴 연결에서 한 번 자동으로 다시 한다. POST 는 이미 처리됐을 수
-    있어 다시 보내지 않는다(텔레그램 중복 발송 방지)."""
+    있어 다시 보내지 않는다(텔레그램 중복 발송 방지).
+
+    stall: 매초 하는 조회용. 이만큼(초) 답이 없으면 기다리지 않고 한 번 더 묻는다."""
+    if stall:
+        try:
+            return http_request(url, data, headers, stall, method, redirects)
+        except (TimeoutError, NotSent):
+            pass
     method = method or ("POST" if data is not None else "GET")
     hdrs = {"User-Agent": UA, "Accept-Encoding": "gzip"}
     hdrs.update(headers or {})

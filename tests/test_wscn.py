@@ -13,13 +13,14 @@ import unittest
 
 from fakes import Fake, Telegram, botlib, gemini
 import channel
+import fng
 import market
 import schedule
 import spike
 import wscn_relay as w
 
 channel.TOKEN, channel.CHAT_ID = "T", "C"
-botlib.log = w.log = schedule.log = spike.log = market.log = lambda m: None
+botlib.log = w.log = schedule.log = spike.log = market.log = fng.log = lambda m: None
 
 
 def ko(text):
@@ -31,11 +32,13 @@ class Feed:
     """가짜 속보 서버. 실제처럼 시각순으로 주고, 바뀐 게 없으면 304 를 준다."""
 
     def __init__(self, f):
-        self.items, self.fail, self.statuses = {}, 0, []
+        self.items, self.fail, self.statuses, self.stuck = {}, 0, [], 0
         f.routes["/lives"] = self.on
         w.URL = f.url + "/lives"
 
     def on(self, h, path, body):
+        stuck, self.stuck = self.stuck, 0
+        time.sleep(stuck)                       # 이 요청 하나만 멎는다
         items = sorted(self.items.values(), key=lambda x: -x["display_time"])[:20]
         data = json.dumps({"code": 20000, "data": {"items": items}}, ensure_ascii=False).encode()
         tag = str(hash(data))
@@ -147,6 +150,14 @@ class News(Case):
         self.restart()
         w.poll()
         self.assertEqual(self.heads(), [ko("消息3")])
+
+    def test_요청_하나가_멎으면_바로_다시_묻는다(self):
+        self.addCleanup(setattr, w, "STALL_SECONDS", w.STALL_SECONDS)
+        w.STALL_SECONDS, self.feed.stuck, t = 0.2, 3, time.time()
+        self.feed.add(101, "新消息")
+        w.poll()
+        self.assertEqual(self.heads(), [ko("新消息")])
+        self.assertLess(time.time() - t, 1.5)
 
     def test_우리나라는_중국이고_남의_나라_말은_그대로(self):
         self.assertEqual(w.our_country("我国外汇储备增加"), "中国外汇储备增加")
@@ -277,6 +288,20 @@ class Market(Case):
         self.yahoo(time.time())
         market.send("europe")
         self.assertEqual(self.tg.texts[0].count("📈+10.00%"), 5)
+
+
+class Fng(Case):
+    def test_휴장이면_건너뛰고_손으로_보내면_보낸다(self):
+        self.addCleanup(setattr, fng, "URL", fng.URL)
+        fng.URL, now = self.f.url + "/cnn", datetime.datetime.now(datetime.timezone.utc)
+        for hours, force, count in ((0.5, False, 1), (16, False, 1), (16, True, 2)):
+            self.f.routes["/cnn"] = lambda h, p, b: (200, {}, {"fear_and_greed": {
+                "score": 15.2, "rating": "extreme fear", "timestamp": (now - datetime.timedelta(hours=hours)).isoformat(),
+                "previous_close": 11, "previous_1_week": 15.2, "previous_1_month": 40, "previous_1_year": 60}})
+            fng.send("미국장 장중", force)
+            self.assertEqual(len(self.tg.got), count)
+        self.assertIn("15 · 극단적 공포\n공포 ▓▓▓░░░░░░░░░░░░░░░░░ 탐욕\n\n하루전 11  ▲4.2\n일주전 15  ―", self.tg.texts[0])
+        self.assertIn("(16시간 전)", self.tg.texts[1])
 
 
 class Spike(Case):

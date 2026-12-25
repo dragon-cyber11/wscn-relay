@@ -64,4 +64,9 @@ def _mark(name, day):
 
 if __name__ == "__main__":
     what = sys.argv[1]
-    {"fng": fng.send, "fomc": fomc.send}.get(what, lambda: market.send(what, force=True))()
+    if what == "fomc":
+        fomc.send()
+    elif what == "fng":
+        fng.send(force=True)
+    else:
+        market.send(what, force=True)
