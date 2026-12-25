@@ -83,10 +83,7 @@ take() {   # 이어받을 차례면 마지막 상태를 풀어 놓고 내 자리
       git rev-parse "$REF" > "$last"
       git archive "$REF" | tar -x -C "$STATE_DIR" || return 1
       ;;
-    2)                                       # 처음 한 번. main 에 있던 상태를 이어 쓴다
-      : > "$last"
-      cp .state/* "$STATE_DIR"/ 2> /dev/null
-      ;;
+    2) : > "$last" ;;                        # 처음 한 번. 빈 상태로 시작한다
     *) return 1 ;;
   esac
   save

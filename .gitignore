@@ -1,2 +1,5 @@
 __pycache__/
 *.py[cod]
+
+# 저장소에서 손으로 돌려 볼 때 생기는 상태. 릴레이의 상태는 refs/relay/state 에 있다
+.state/

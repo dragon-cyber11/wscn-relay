@@ -57,7 +57,7 @@ class Case(unittest.TestCase):
         self.tg, self.feed = Telegram(self.f), Feed(self.f)
         gemini(self.f, ko, delay=0.02)
         self.dir = tempfile.mkdtemp()
-        for m, names in ((w, ("HANDLED_FILE", "HEARTBEAT_FILE", "FEED_FILE", "LAST_ID_FILE")),
+        for m, names in ((w, ("HANDLED_FILE", "HEARTBEAT_FILE", "FEED_FILE")),
                          (schedule, ("DONE_FILE",)), (spike, ("SENT_FILE",))):
             for n in names:
                 setattr(m, n, os.path.join(self.dir, os.path.basename(getattr(m, n))))
@@ -141,15 +141,6 @@ class News(Case):
         w.poll()
         w.poll()
         self.assertEqual(self.heads(), [ko("消息2"), ko("消息3"), ko("消息4")])
-
-    def test_옛_형식에서_넘어와도_겹치거나_빠지지_않는다(self):
-        for i in (1, 2, 3):
-            self.feed.add(100 + i, "消息%d" % i, age=10 - i)
-        botlib.atomic_write(w.LAST_ID_FILE, "102")
-        botlib.atomic_write(w.HANDLED_FILE, json.dumps({"消息2": time.time()}))
-        self.restart()
-        w.poll()
-        self.assertEqual(self.heads(), [ko("消息3")])
 
     def test_목록에_같은_글이_두_번_들어_있어도_한_번만(self):
         self.feed.add(101, "消息")
@@ -334,7 +325,7 @@ class Process(Case):
     def test_정시_발송과_급변동이_고장나도_속보는_나간다(self):
         self.feed.add(100, "旧闻", age=600)
         self.feed.add(101, "新消息")
-        botlib.atomic_write(os.path.join(self.dir, "wscn_last_id.txt"), "100")
+        botlib.atomic_write(w.HANDLED_FILE, json.dumps({"100": time.time()}))
         code = textwrap.dedent("""
             import sys, runpy
             sys.path.insert(0, %r)

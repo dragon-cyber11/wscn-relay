@@ -1,1 +1,0 @@
-at=2026-12-25 20:04:50 KST last_id=3220927 send=0건 reason=ok send_reason=- lag=-1 rejects=0 dropped=0 unconfirmed=0 tr_fail=0 filtered=disclosure:1 exit=normal

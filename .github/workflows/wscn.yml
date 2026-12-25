@@ -12,10 +12,7 @@ name: wscn
 on:
   schedule:
     - cron: '12,28,42,58 * * * *'
-  workflow_dispatch:
-    inputs:
-      init_only:            # 옛 잡이 이 값을 넣어 부른다. 첫 교대가 끝나면 지운다
-        required: false
+  workflow_dispatch: {}
 
 permissions:
   contents: write           # 상태 저장

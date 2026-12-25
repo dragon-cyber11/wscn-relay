@@ -42,7 +42,6 @@ HEARTBEAT_SECONDS = 60
 HANDLED_FILE = os.path.join(STATE_DIR, "wscn_sent_titles.json")
 HEARTBEAT_FILE = os.path.join(STATE_DIR, "wscn_heartbeat.txt")
 FEED_FILE = os.path.join(STATE_DIR, "wscn_feed_down.txt")
-LAST_ID_FILE = os.path.join(STATE_DIR, "wscn_last_id.txt")     # 옛 형식. 넘어올 때 한 번만 읽는다
 
 
 # ---------------------------------------------------------------- 거르기
@@ -134,23 +133,6 @@ _etag = ""              # 지난번에 끝까지 처리한 응답의 표식. 그
 _latest = 0
 
 
-def _first_record(items):
-    """번호 기록이 없으면(처음이거나 옛 형식에서 넘어온 직후) 지금까지의 글은 처리한 것으로 적는다."""
-    try:
-        with open(LAST_ID_FILE) as f:
-            base = int(f.read())
-    except (OSError, ValueError):
-        base = max(it["id"] for it in items)
-    for it in items:
-        if it["id"] <= base:
-            _handled.add(it["id"], headline(it)[:120])
-    _handled.save()
-    log("초기화: %d 번까지는 이미 처리한 것으로 봄" % base)
-    for name in ("wscn_last_id.txt", "fomc_last.txt", "polymarket_last.txt"):      # 이제 안 쓰는 파일
-        if os.path.exists(os.path.join(STATE_DIR, name)):
-            os.remove(os.path.join(STATE_DIR, name))
-
-
 def poll():
     """새 속보를 한 번 확인해서 보낸다.
 
@@ -167,8 +149,11 @@ def poll():
         raise RuntimeError("응답에 속보가 없음")
     if _handled is None:
         _handled = botlib.Handled(HANDLED_FILE)
-    if not _handled.newest():
-        _first_record(items)
+    if not _handled.newest():           # 기록이 없으면 지금까지의 글은 처리한 것으로 적고 시작한다
+        for it in items:
+            _handled.add(it["id"], headline(it)[:120])
+        _handled.save()
+        log("처음 시작: 지금 있는 %d건은 보내지 않는다" % len(items))
     _latest = max(it["id"] for it in items)
 
     batch = {}
