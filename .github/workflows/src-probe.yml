@@ -1,16 +1,54 @@
 name: src-probe
-# 일회성: 새 속보 출처 지연 실측(텔레그램 발송 없음). 확인 뒤 삭제한다.
+# 일회성 시험(채널에 보내지 않음). 확인 뒤 지운다.
 on:
   workflow_dispatch:
     inputs:
-      seconds:
-        default: "2400"
+      mode:
+        default: "relay"
 permissions:
-  contents: read
+  contents: write
+concurrency:
+  group: ${{ inputs.mode == 'wf' && 'group-test' || github.run_id }}
 jobs:
-  probe:
+  hold:
+    if: inputs.mode == 'job' || inputs.mode == 'wf'
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    concurrency:
+      group: ${{ inputs.mode == 'job' && 'group-test' || format('j{0}', github.run_id) }}
     steps:
-      - uses: actions/checkout@v4
-      - run: python3 -u scripts/src_probe.py "${{ inputs.seconds }}"
+      - run: date -u; sleep ${{ inputs.mode == 'job' && 80 || 1 }}; date -u
+  compare:
+    if: inputs.mode == 'relay'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DRY_RUN: "1"
+        run: python3 -u tests/runner_check.py
+  relay:
+    if: inputs.mode == 'relay'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        seat: [1, 2]
+    steps:
+      - uses: actions/checkout@v5
+      - env:
+          SEAT: ${{ matrix.seat }}
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          DRY_RUN: "1"
+          STATE_REF: refs/relay-test/state
+          MAX_SECONDS: "1080"
+          SLOT: "60"
+          CHUNK: "300"
+        run: |
+          # 시험에서는 main 으로 되돌아가지 않게 그 줄만 뺀다
+          sed -i '/git reset -q --hard origin\/main$/d' scripts/run.sh
+          bash -n scripts/run.sh && scripts/run.sh relay python3 -u scripts/wscn_relay.py
