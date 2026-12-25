@@ -8,12 +8,8 @@ def get(u, data=None, **h):
     except urllib.error.HTTPError as e: b, s = b"", e.code
     except Exception as e: return "실패 %s" % repr(e)[:80], b"", time.time() - t
     return s, b, time.time() - t
-U = {"네이버 코스피 수급": "https://m.stock.naver.com/api/index/KOSPI/trend", "네이버 코스닥 수급": "https://m.stock.naver.com/api/index/KOSDAQ/trend",
-     "네이버 시총 상위": "https://m.stock.naver.com/api/stocks/marketValue/KOSPI?page=1&pageSize=5",
-     "DART 오늘 공시 RSS": "https://dart.fss.or.kr/api/todayRSS.xml", "KIND 오늘 공시": "https://kind.krx.co.kr/disclosure/todaydisclosure.do?method=searchTodayDisclosureMain",
-     "Jin10 속보": "https://www.jin10.com/flash_newest.js", "한국은행 보도자료 RSS": "https://www.bok.or.kr/portal/bbs/B0000552/news.rss?menuNo=200761",
-     "연준 보도자료 RSS": "https://www.federalreserve.gov/feeds/press_all.xml", "네이버 증시 뉴스 속보": "https://m.stock.naver.com/api/news/list?category=mainnews&page=1&pageSize=5",
-     "인포맥스 RSS": "https://news.einfomax.co.kr/rss/allArticle.xml", "연합뉴스 경제 RSS": "https://www.yna.co.kr/rss/economy.xml"}
+U = {"OpenDART(공식 API)": "https://opendart.fss.or.kr/api/list.json?crtfc_key=x&page_count=1", "네이버 종목 공시": "https://m.stock.naver.com/api/stock/005930/disclosure?page=1&pageSize=3",
+     "DART 오늘 공시 RSS": "https://dart.fss.or.kr/api/todayRSS.xml", "KIND": "https://kind.krx.co.kr/main.do", "KRX 정보데이터": "https://data.krx.co.kr/contents/MDC/MAIN/main/index.cmd"}
 for n, u in U.items():
     s, b, t = get(u); x = b.decode("utf-8", "replace")
     print("%-18s %s %.2f초 %d바이트 | %s" % (n, s, t, len(b), re.sub(r"\s+", " ", x)[:230]))
