@@ -1,18 +1,15 @@
 name: send
 
-# 일회성 수동 발송 버튼. Actions 탭 -> send -> Run workflow 에서 고른다.
-# 정규 발송(정시·장 마감)은 wscn 릴레이 루프와 fng 워크플로가 따로 한다.
-# 항목을 늘리려면 options 와 아래 case 에 한 줄씩 추가한다.
+# 손으로 한 번 보내는 버튼: Actions 탭 -> send -> Run workflow.
+# 정해진 시각의 발송은 wscn 릴레이가 알아서 한다(scripts/schedule.py).
 
 on:
   workflow_dispatch:
     inputs:
       what:
-        description: "보낼 것"
+        description: "보낼 것 (fomc 금리 확률, fng 공포·탐욕, 나머지는 시황: us_am 미국 오전, us 미국 마감)"
         type: choice
-        options:
-          - fomc
-        default: fomc
+        options: [fomc, fng, asia, europe, us_am, us]
 
 permissions:
   contents: read
@@ -22,17 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Send
-        env:
+      - uses: actions/checkout@v5
+      - env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          WHAT: ${{ inputs.what }}
-        run: |
-          case "$WHAT" in
-            fomc) python3 scripts/fomc.py ;;
-            *) echo "알 수 없는 항목: $WHAT"; exit 1 ;;
-          esac
+        run: python3 scripts/schedule.py "${{ inputs.what }}"
