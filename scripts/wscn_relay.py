@@ -161,7 +161,8 @@ def poll():
                             headers=dict(HEADERS, **{"If-None-Match": _etag} if _etag else {}))
     if r.status == 304:
         return
-    items = [it for it in r.json()["data"]["items"] if it.get("type") == "live"][::-1]    # 옛것부터
+    # 옛것부터. 목록에 같은 글이 두 번 들어 있을 때가 있어 번호로 묶는다
+    items = list({it["id"]: it for it in r.json()["data"]["items"][::-1] if it.get("type") == "live"}.values())
     if not items:
         raise RuntimeError("응답에 속보가 없음")
     if _handled is None:

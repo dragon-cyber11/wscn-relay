@@ -151,6 +151,13 @@ class News(Case):
         w.poll()
         self.assertEqual(self.heads(), [ko("消息3")])
 
+    def test_목록에_같은_글이_두_번_들어_있어도_한_번만(self):
+        self.feed.add(101, "消息")
+        self.feed.items["고치기 전"] = dict(self.feed.items[101], title="旧标题")
+        w.poll()
+        w.poll()
+        self.assertEqual(len(self.tg.got), 1)
+
     def test_요청_하나가_멎으면_바로_다시_묻는다(self):
         self.addCleanup(setattr, w, "STALL_SECONDS", w.STALL_SECONDS)
         w.STALL_SECONDS, self.feed.stuck, t = 0.2, 3, time.time()
