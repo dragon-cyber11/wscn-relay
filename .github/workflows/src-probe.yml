@@ -17,6 +17,13 @@ jobs:
       group: ${{ inputs.mode == 'job' && 'group-test' || format('j{0}', github.run_id) }}
     steps:
       - run: date -u; sleep ${{ inputs.mode == 'job' && 80 || 1 }}; date -u
+  sources:
+    if: inputs.mode == 'sources'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -u tests/source_check.py
   compare:
     if: inputs.mode == 'relay'
     runs-on: ubuntu-latest

@@ -439,6 +439,7 @@ MODEL_TTL = 6 * 3600        # 고른 모델을 기억하는 시간. 봇은 10분
                             # 그때마다 목록을 받으면 첫 뉴스가 그만큼 늦는다
 
 _gem = {"model": None, "off_until": 0.0, "slow": 0, "slow_at": 0.0}
+_model_lock = threading.Lock()
 _HAN = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
 _PROMPT = (
     "Translate the following %s financial breaking-news headline into "
@@ -477,8 +478,11 @@ def _model_rank(name):
 
 
 def _gem_model():
-    if _gem["model"]:
-        return _gem["model"]
+    with _model_lock:          # 여러 건을 동시에 번역해도 목록은 한 번만 받는다
+        return _gem["model"] or _pick_model()
+
+
+def _pick_model():
     name = GEMINI_MODEL and "models/" + GEMINI_MODEL.replace("models/", "")
     if not name:
         try:

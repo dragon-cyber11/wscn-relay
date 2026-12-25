@@ -144,6 +144,9 @@ def _first_record(items):
             _handled.add(it["id"], headline(it)[:120])
     _handled.save()
     log("초기화: %d 번까지는 이미 처리한 것으로 봄" % base)
+    for name in ("wscn_last_id.txt", "fomc_last.txt", "polymarket_last.txt"):      # 이제 안 쓰는 파일
+        if os.path.exists(os.path.join(STATE_DIR, name)):
+            os.remove(os.path.join(STATE_DIR, name))
 
 
 def poll():
