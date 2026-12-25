@@ -161,6 +161,12 @@ class News(Case):
         self.assertEqual(w.our_country("我国外汇储备增加"), "中国外汇储备增加")
         self.assertEqual(w.our_country("伊朗总统：我国不会屈服"), "伊朗总统：我国不会屈服")
 
+    def test_번역기가_틀리는_기관_이름은_알려_준다(self):
+        self.feed.add(101, "交易商协会：予以警告")
+        w.poll()
+        asked = next(h[2] for h in self.f.hits if "generateContent" in h[1])
+        self.assertIn("交易商协会 as 은행간시장거래상협회.", json.loads(asked)["contents"][0]["parts"][0]["text"])
+
 
 class Loop(Case):
     def setUp(self):

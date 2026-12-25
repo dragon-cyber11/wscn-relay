@@ -122,8 +122,13 @@ def our_country(t):
     return t if FOREIGN_SPEAKER.match(t) else t.replace("我国", "中国")
 
 
+# Gemini 가 자주 틀리는 이름. 글에 나오면 이렇게 옮기라고 알려 준다(구글 번역은 제대로 옮긴다).
+# 원문에 한글이나 영문 약칭으로 바꿔 넣어 봤더니 그것마저 바꿔 써서, 지시로 준다.
+NAMES = [("交易商协会", "은행간시장거래상협회")]
+
+
 def translate(t):
-    return botlib.to_korean(our_country(t), "Chinese") or t
+    return botlib.to_korean(our_country(t), "Chinese", NAMES) or t
 
 
 # ---------------------------------------------------------------- 받아서 보내기

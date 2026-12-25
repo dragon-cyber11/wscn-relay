@@ -461,7 +461,7 @@ _PROMPT = (
     "- Use the common Korean spelling for well-known people and institutions.\n"
     "- Translate only what the source says. Never add names, committees, "
     "explanations, quotation marks or details that are not in the source.\n"
-    "- Output only the Korean translation, nothing else.\n\n%s")
+    "%s- Output only the Korean translation, nothing else.\n\n%s")
 _HANJA_RETRY = ("Your answer contains Chinese characters. Rewrite it in "
                 "Hangul only, same meaning. Output only the translation.")
 _SAFETY = [{"category": "HARM_CATEGORY_" + c, "threshold": "BLOCK_NONE"} for c in (
@@ -544,11 +544,14 @@ def _gem_error_wait(e):
     return (60 if e.code >= 500 else 0), why
 
 
-def gemini(text, lang="English"):
-    """성공하면 번역문. 키가 없거나 쉬는 중이거나 실패하면 None."""
+def gemini(text, lang="English", names=()):
+    """성공하면 번역문. 키가 없거나 쉬는 중이거나 실패하면 None.
+
+    names 는 자주 틀리는 이름 [(원문, 한글)]. 글에 나온 것만 지시에 넣는다."""
     if not GEMINI_KEY or not text or time.time() < _gem["off_until"]:
         return None
-    turns = [{"role": "user", "parts": [{"text": _PROMPT % (lang, text)}]}]
+    rules = "".join("- Translate %s as %s.\n" % n for n in names if n[0] in text)
+    turns = [{"role": "user", "parts": [{"text": _PROMPT % (lang, rules, text)}]}]
 
     def ask():
         d = _gem_api("/%s:generateContent" % _gem_model(), {
@@ -620,7 +623,7 @@ def web_translate(text, lang="English", timeout=5):
     return None
 
 
-def to_korean(text, lang="English"):
+def to_korean(text, lang="English", names=()):
     """번역문. 전부 실패하면 None(호출자가 원문을 쓴다).
 
     Gemini 가 GEMINI_PATIENCE 초 안에 답이 없으면 구글도 부르고 먼저 온 쪽을 쓴다.
@@ -628,7 +631,7 @@ def to_korean(text, lang="English"):
     번역 품질이 떨어졌다(2026-11 실측 하루 27회). 연달아 느릴 때만 잠깐 쉰다."""
     if GEMINI_KEY and time.time() >= _gem["off_until"]:
         box = []
-        t = threading.Thread(target=lambda: box.append(gemini(text, lang)), daemon=True)
+        t = threading.Thread(target=lambda: box.append(gemini(text, lang, names)), daemon=True)
         t.start()
         t.join(GEMINI_PATIENCE)
         if t.is_alive():
