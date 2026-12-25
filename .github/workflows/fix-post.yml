@@ -1,6 +1,5 @@
 name: fix-post
-# 일회성: 기관 이름이 틀리게 나간 글 34056 을 제자리에서 고치고(새 글 없음),
-# 이름을 한글로 바꿔 넣은 번역을 시험한다(로그에만 찍음). 실행 뒤 삭제.
+# 일회성: 기관 이름을 어떻게 넘겨야 번역이 맞게 나오는지 시험한다(로그에만 찍음). 실행 뒤 삭제.
 on:
   workflow_dispatch:
 permissions:
@@ -8,38 +7,24 @@ permissions:
 jobs:
   fix:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 4
     steps:
       - uses: actions/checkout@v5
       - env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
-          python3 - <<'PY'
-          import json, os, re, sys, tempfile, time, urllib.error, urllib.parse
+          python3 -u - <<'PY'
+          import os, re, sys, tempfile, time
           sys.path.insert(0, "scripts")
           os.environ["STATE_DIR"] = tempfile.mkdtemp()
-          import botlib, channel
-          ko = "은행간시장거래상협회, 국태해통에 자율규제 조사 착수"
-          text = ko + "\n交易商协会对国泰海通启动自律调查 (20:21)"
-          at = len(ko) + 1
-          fields = {"chat_id": channel.CHAT_ID, "message_id": 34056, "text": text, "disable_web_page_preview": "true",
-                    "entities": json.dumps([{"type": "blockquote", "offset": botlib.u16(text[:at]), "length": botlib.u16(text[at:])}])}
-          bad = 0
-          try:
-              r = botlib.http_request("%s/bot%s/editMessageText" % (botlib.TELEGRAM_API, channel.TOKEN),
-                                      urllib.parse.urlencode(fields).encode(), timeout=20,
-                                      headers={"Content-Type": "application/x-www-form-urlencoded"})
-              print("글 34056 수정", r.json().get("ok"))
-          except urllib.error.HTTPError as e:
-              bad = 1
-              print("글 34056 수정 실패", e.code, json.loads(e.read().decode()).get("description"))
-          for t in ("交易商协会对国泰海通启动自律调查", "交易商协会：对盛达期货予以严重警告",
-                    "中国银行间市场交易商协会：进一步规范熊猫债信用评级相关事宜",
-                    "交易商协会：前11个月累计支持164家民营企业发行7333亿元 同比增长33%",
-                    "璞泰来：收到交易商协会30亿元债务融资工具注册通知书"):
-              print("번역", t, "=>", botlib.gemini(re.sub("(银行间市场)?交易商协会", "은행간시장거래상협회", t), "Chinese"))
-              time.sleep(4)
-          sys.exit(bad)
+          import botlib
+          T = ["交易商协会对国泰海通启动自律调查", "交易商协会：对盛达期货予以严重警告", "璞泰来：收到交易商协会30亿元债务融资工具注册通知书",
+               "中国银行间市场交易商协会：进一步规范熊猫债信用评级相关事宜", "交易商协会：前11个月累计支持164家民营企业发行7333亿元 同比增长33%",
+               "交易商协会召开银行间市场乱象整治暨促进债券市场高质量发展座谈会", "交易商协会对东方金诚予以警告 涉违反评级独立性要求等",
+               "交易商协会：鼓励企业使用“增发”机制，提升融资便利"]
+          put = lambda t, x: re.sub("(银行间市场)?交易商协会", x, t)
+          for how, x, ts in (("약칭", "NAFMII", T + T[:1]), ("그대로", None, T[:3]), ("정식이름", "银行间市场交易商协会", T[:3])):
+              for t in ts:
+                  print("번역", how, "|", t[:24], "=>", botlib.gemini(put(t, x) if x else t, "Chinese"))
+                  time.sleep(3.5)
           PY
